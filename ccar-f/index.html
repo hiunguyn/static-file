@@ -38,6 +38,13 @@ main{max-width:1440px;margin:0 auto;padding:20px 24px}
 .hcard{padding:22px 24px;margin-bottom:16px}
 .hero{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:700px){.hero{grid-template-columns:1fr}}
 .hero .card{padding:22px;display:flex;flex-direction:column;gap:10px}.ico{font-size:30px}
+.domcard{margin-top:16px;margin-bottom:0}
+.doms{display:flex;flex-direction:column;gap:10px;margin-top:14px}
+.dom{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:12px 14px;border:1px solid var(--bd);border-radius:14px;background:#fafcff}
+.dom-info{min-width:0;flex:1}
+.dom-name{font-weight:600;font-size:14.5px;margin-bottom:2px}
+.dom-acts{display:flex;gap:8px;flex-shrink:0}
+.dom-acts button{padding:7px 13px;font-size:13.5px;white-space:nowrap}
 h1{font-size:22px;margin:0 0 8px}h2{font-size:17px;margin:0}
 .stat{display:inline-block;background:var(--prib);color:var(--pri);border-radius:99px;padding:4px 12px;font-size:12.5px;font-weight:600;margin:0 6px 6px 0}
 input[type=number]{font:inherit;width:84px;padding:7px 10px;border-radius:10px;border:1px solid var(--bd)}
@@ -113,6 +120,11 @@ select{font:inherit;padding:8px 10px;border-radius:10px;border:1.5px solid var(-
   .stat{font-size:12px;padding:3px 10px}
   .hero{gap:12px}
   .hero .card .row button{flex:1;min-width:130px;padding:9px 12px;font-size:14px}
+  .domcard{margin-top:12px}
+  .dom{flex-direction:column;align-items:stretch;gap:10px;padding:12px}
+  .dom-name{font-size:14px}
+  .dom-acts{width:100%}
+  .dom-acts button{flex:1;padding:8px 10px;font-size:13px}
   .sess{grid-template-columns:1fr}
   .map-bg{display:block;position:fixed;inset:0;background:rgba(15,23,42,.4);z-index:25}
   .map{position:fixed;left:0;top:0;bottom:0;height:100dvh;width:min(280px,82vw);z-index:30;border-radius:0;box-shadow:0 12px 40px rgba(15,23,42,.28)}
@@ -194,10 +206,24 @@ function go(k){if(S&&S.mode=='exam'&&!S.done&&!confirm('Đang thi dở. Rời tr
 function stopTimer(){clearInterval(timerId);timerId=null}
 function exitSess(){if(S&&S.mode=='exam'&&!S.done){if(!confirm('Thoát sẽ huỷ bài thi đang làm?'))return}else if(S&&S.mode=='practice'&&!confirm('Thoát phiên ôn tập?'))return;home()}
 
+let DOMS=[];
 function home(){
   S=null;stopTimer();
   const qs=DATA[bank], wrong=store.get('wrong_'+bank)||[];
-  const types={};qs.forEach(q=>types[q.t]=(types[q.t]||0)+1);
+  const types={}, doms=[], domMap={};
+  qs.forEach((q,i)=>{
+    types[q.t]=(types[q.t]||0)+1;
+    if(!q.d)return;
+    if(!domMap[q.d]){domMap[q.d]={name:q.d,total:0,wrong:0};doms.push(domMap[q.d]);}
+    domMap[q.d].total++;
+    if(wrong.includes(i))domMap[q.d].wrong++;
+  });
+  DOMS=doms.map(d=>d.name);
+  const domHtml=doms.length?`<div class="card hcard domcard"><div class="row sp"><h2>📚 Ôn tập theo Domain</h2><span class="mut">${doms.length} lĩnh vực</span></div>
+  <div class="doms">${doms.map((d,k)=>`<div class="dom"><div class="dom-info"><div class="dom-name">${esc(d.name)}</div>
+  <div class="mut" style="font-size:12.5px">${d.total} câu${d.wrong?` · <span style="color:var(--bad);font-weight:600">${d.wrong} câu đang sai</span>`:''}</div></div>
+  <div class="dom-acts"><button class="pri" onclick="startPractice('all',DOMS[${k}])">Ôn ${d.total} câu</button>
+  <button onclick="startPractice('wrong',DOMS[${k}])" ${d.wrong?'':'disabled'}>Ôn câu sai (${d.wrong})</button></div></div>`).join('')}</div></div>`:'';
   app.innerHTML=`<div class="hwrap"><div class="card hcard"><h1>${FULL[bank]||bank}</h1>
   <span class="stat">${qs.length} câu</span><span class="stat">${types.single||0} chọn 1</span>${types.multi?`<span class="stat">${types.multi} chọn nhiều</span>`:''}${types.match?`<span class="stat">${types.match} ghép / Yes-No</span>`:''}<span class="stat" style="background:var(--badb);color:var(--bad)">${wrong.length} câu đang sai</span></div>
   <div class="hero">
@@ -207,7 +233,7 @@ function home(){
   ${wrong.length?`<a href="#" class="mut" onclick="store.set('wrong_${bank}',[]);home();return false">Xoá danh sách câu sai</a>`:''}</div>
   <div class="card"><div class="ico">⏱️</div><h2>Thi thử ${EXAM_MIN} phút</h2><div class="mut">Câu ngẫu nhiên, đếm ngược, tự nộp khi hết giờ. Chấm điểm và xem lại từng câu sau khi nộp.</div>
   <div class="row" style="margin-top:auto">Số câu <input type="number" id="nq" min="1" max="${qs.length}" value="${Math.min(60,qs.length)}">
-  <button class="pri" onclick="startExam()">Bắt đầu thi</button></div></div></div></div>`;
+  <button class="pri" onclick="startExam()">Bắt đầu thi</button></div></div></div>${domHtml}</div>`;
 }
 
 /* ---------- chấm ---------- */
@@ -240,11 +266,13 @@ function renderQ(q,r,reveal){
 }
 
 /* ---------- phiên làm bài (ôn tập & thi thử dùng chung giao diện) ---------- */
-function newSess(mode,order){return{mode,order,i:0,resp:{},shown:{},flag:{},done:false,ok:0,bad:0,nomap:narrow()}}
-function startPractice(kind){
+function newSess(mode,order,dom=null){return{mode,order,dom,i:0,resp:{},shown:{},flag:{},done:false,ok:0,bad:0,nomap:narrow()}}
+function startPractice(kind,dom=null){
   let qs=DATA[bank].map((q,i)=>i);
+  if(dom)qs=qs.filter(i=>DATA[bank][i].d===dom);
   if(kind=='wrong'){const w=store.get('wrong_'+bank)||[];qs=qs.filter(i=>w.includes(i))}
-  S=newSess('practice',shuffle(qs));draw();
+  if(!qs.length)return;
+  S=newSess('practice',shuffle(qs),dom);draw();
 }
 function startExam(){
   const n=Math.max(1,Math.min(DATA[bank].length,+$('#nq').value||60));
@@ -303,10 +331,13 @@ function next(){
   finishPractice();
 }
 function finishPractice(){
-  const t=S.order.filter(i=>S.shown[i]).length,ok=S.order.filter(i=>S.shown[i]&&correct(Q(i),S.resp[i])).length,p=t?Math.round(ok/t*100):0;S=null;
+  const dom=S.dom,t=S.order.filter(i=>S.shown[i]).length,ok=S.order.filter(i=>S.shown[i]&&correct(Q(i),S.resp[i])).length,p=t?Math.round(ok/t*100):0;S=null;
+  const w=(store.get('wrong_'+bank)||[]).filter(i=>!dom||Q(i).d===dom).length;
+  const wArg=dom?`,DOMS[${DOMS.indexOf(dom)}]`:'';
   app.innerHTML=`<div class="hwrap"><div class="card hcard" style="text-align:center"><div style="font-size:48px">${p>=72?'🏆':'💪'}</div><h1>Hoàn thành ôn tập</h1>
+  ${dom?`<div class="mut" style="margin-bottom:6px">${esc(dom)}</div>`:''}
   <div class="score">${ok}/${t}</div><div class="mut">${p}% câu đúng</div><br>
-  <div class="row" style="justify-content:center"><button class="pri" onclick="startPractice('wrong')">Ôn lại câu sai</button><button onclick="home()">Về trang chính</button></div></div></div>`;
+  <div class="row" style="justify-content:center"><button class="pri" onclick="startPractice('wrong'${wArg})" ${w?'':'disabled'}>Ôn lại câu sai (${w})</button><button onclick="home()">Về trang chính</button></div></div></div>`;
 }
 function tick(){if(!S||S.mode!='exam'||S.done)return;const el=$('#timer');const s=Math.max(0,Math.round((S.end-Date.now())/1000));
   if(el){el.textContent=`${String(s/3600|0).padStart(2,'0')}:${String((s%3600)/60|0).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;el.classList.toggle('low',s<600)}
