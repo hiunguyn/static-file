@@ -1,0 +1,15 @@
+{
+  "name": "Ôn thi chứng chỉ Claude",
+  "short_name": "Claude Cert",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#f3f6fb",
+  "theme_color": "#ffffff",
+  "icons": [
+    {
+      "src": "apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    }
+  ]
+}
