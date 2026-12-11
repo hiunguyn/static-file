@@ -239,11 +239,27 @@ function home(){
 /* ---------- chấm ---------- */
 function isAns(q,r){if(!r)return false;return q.t=='match'?r.every(v=>v):r.length>0}
 function correct(q,r){if(!r)return false;if(q.t=='match')return q.a.every((v,i)=>r[i]==v);return r.length==q.a.length&&q.a.every(x=>r.includes(x))}
-function ansText(q){return q.t=='match'?q.o.map((o,i)=>`${o[0]}: ${q.a[i]}`).join(' · '):q.a.join(', ')}
+function optsOf(idx,q){return S&&S.omap&&S.omap[idx]?S.omap[idx]:q.o.map(([k,t])=>[k,k,t])}
+function dispKeyMap(idx,q){const m={};optsOf(idx,q).forEach(([dk,ok])=>m[ok]=dk);return m}
+function ansText(q,idx){if(q.t=='match')return q.o.map((o,i)=>`${o[0]}: ${q.a[i]}`).join(' · ');
+  const m=idx!==undefined?dispKeyMap(idx,q):null;return q.a.map(x=>(m&&m[x])||x).sort().join(', ')}
+function expText(q,idx){
+  if(!q.e||bank!='CCAR-F'||!S||!S.omap||!S.omap[idx])return q.e;
+  const m=dispKeyMap(idx,q),lines=q.e.split('\n'),hi=lines.indexOf('Vì sao các đáp án khác sai:');
+  if(hi<0)return q.e;
+  const bullets=lines.slice(hi+1).map(l=>{
+    const mt=l.match(/^- ([A-D](?:(?:\s*(?:,|&)\s*[A-D])+)?)(.*)$/);
+    if(!mt)return{k:'Z',s:l};
+    const ks=mt[1].match(/[A-D]/g).map(k=>m[k]||k).sort();
+    const lbl=ks.length>1?ks.slice(0,-1).join(', ')+' & '+ks[ks.length-1]:ks[0];
+    return{k:ks[0],s:`- ${lbl}${mt[2]}`};
+  }).sort((a,b)=>a.k.localeCompare(b.k)).map(x=>x.s);
+  return[...lines.slice(0,hi+1),...bullets].join('\n');
+}
 function toggle(q,r,k){r=r?r.slice():[];if(q.t=='single')return[k];const i=r.indexOf(k);i>=0?r.splice(i,1):r.push(k);return r}
 function setMatch(q,r,i,v){r=r?r.slice():q.o.map(()=>'');r[i]=v;return r}
 
-function renderQ(q,r,reveal){
+function renderQ(q,r,reveal,idx){
   let h=`<div class="q">${esc(q.q)}${VI?viSpan(q.q):''}</div><div class="${reveal?'lock':''}">`;
   if(q.t=='match'){
     q.o.forEach((o,i)=>{const v=r?r[i]:'';const ok=v==q.a[i];
@@ -251,22 +267,28 @@ function renderQ(q,r,reveal){
       <select ${reveal?'disabled':''} onchange="pick(${i},this.value)"><option value="">— chọn —</option>${q.c.map(c=>`<option ${v==c?'selected':''}>${esc(c)}</option>`).join('')}</select>
       ${reveal?`<div class="mres ${ok?'ok':'bad'}">${ok?'✓ Đúng':'✗ Đáp án: '+esc(q.a[i])}</div>`:''}</div></div>`});
   }else{
-    q.o.forEach(([k,t])=>{const sel=r&&r.includes(k);let cls=sel?'sel':'';
-      if(reveal){cls=q.a.includes(k)?'ok':sel?'bad':''}
-      h+=`<div class="opt ${cls}" ${reveal?'':`onclick="pick('${k}')"`}><span class="k">${k}</span><div>${esc(t)}${VI?viSpan(t):''}</div></div>`});
+    optsOf(idx,q).forEach(([dk,ok,t])=>{const sel=r&&r.includes(ok);let cls=sel?'sel':'';
+      if(reveal){cls=q.a.includes(ok)?'ok':sel?'bad':''}
+      h+=`<div class="opt ${cls}" ${reveal?'':`onclick="pick('${ok}')"`}><span class="k">${dk}</span><div>${esc(t)}${VI?viSpan(t):''}</div></div>`});
   }
   h+='</div>';
   if(reveal){const ok=correct(q,r),none=!isAns(q,r);
-    h+=`<div class="verdict ${ok?'ok':'bad'}"><span class="em">${ok?'🎉':'💡'}</span><div>${ok?'Chính xác!':none?'Chưa trả lời':'Chưa đúng'}<small>Đáp án đúng: ${esc(ansText(q))}</small></div></div>`;
-    if(q.e){const eVi=isVi(q.e);
-      h+=`<div class="exp${eVi?' vn':''}"><div class="h">${eVi?'🇻🇳 Giải thích':'📖 Explanation'}</div><div class="b">${esc(q.e)}</div></div>`;
-      if(!eVi)h+=`<div class="exp vn"><div class="h">🇻🇳 Giải thích tiếng Việt</div><div class="b">${viSpan(q.e,'')}</div></div>`;}
+    h+=`<div class="verdict ${ok?'ok':'bad'}"><span class="em">${ok?'🎉':'💡'}</span><div>${ok?'Chính xác!':none?'Chưa trả lời':'Chưa đúng'}<small>Đáp án đúng: ${esc(ansText(q,idx))}</small></div></div>`;
+    if(q.e){const eTxt=expText(q,idx),eVi=isVi(eTxt);
+      h+=`<div class="exp${eVi?' vn':''}"><div class="h">${eVi?'🇻🇳 Giải thích':'📖 Explanation'}</div><div class="b">${esc(eTxt)}</div></div>`;
+      if(!eVi)h+=`<div class="exp vn"><div class="h">🇻🇳 Giải thích tiếng Việt</div><div class="b">${viSpan(eTxt,'')}</div></div>`;}
   }
   return h;
 }
 
 /* ---------- phiên làm bài (ôn tập & thi thử dùng chung giao diện) ---------- */
-function newSess(mode,order,dom=null){return{mode,order,dom,i:0,resp:{},shown:{},flag:{},done:false,ok:0,bad:0,nomap:narrow()}}
+function newSess(mode,order,dom=null){
+  const omap=bank=='CCAR-F'?Object.fromEntries(order.map(idx=>{
+    const o=DATA[bank][idx].o,sh=shuffle(o);
+    return[idx,sh.map(([ok,t],p)=>[o[p][0],ok,t])];
+  })):null;
+  return{mode,order,dom,omap,i:0,resp:{},shown:{},flag:{},done:false,ok:0,bad:0,nomap:narrow()};
+}
 function startPractice(kind,dom=null){
   let qs=DATA[bank].map((q,i)=>i);
   if(dom)qs=qs.filter(i=>DATA[bank][i].d===dom);
@@ -311,9 +333,9 @@ function draw(){
   <section class="card main">
    <div class="mtop"><span class="pill course">🗂 ${esc(FULL[bank]||bank)}</span>
     ${ex&&!S.done?`<span class="pill l">✓ ${prog} answered</span>`:`<span class="pill ok">✓ ${okN}</span><span class="pill bad">✗ ${badN}</span>`}
-    ${q.t=='multi'?`<span class="pill tg">Chọn ${q.a.length} đáp án</span>`:''}${q.t=='match'?`<span class="pill tg">Chọn cho từng dòng</span>`:''}${q.d?`<span class="pill tg">${esc(q.d)}</span>`:''}
+    ${q.t=='multi'?`<span class="pill tg">Chọn ${q.a.length} đáp án</span>`:''}${q.t=='match'?`<span class="pill tg">Chọn cho từng dòng</span>`:''}
     <span class="qn">Q${S.i+1} / ${n}</span><button class="x" onclick="exitSess()">✕ Thoát</button></div>
-   <div class="mbody" id="qc">${renderQ(q,r,rev)}</div>
+   <div class="mbody" id="qc">${renderQ(q,r,rev,idx)}</div>
    <div class="mbar"><div class="ctr"><button class="ib" onclick="toggleMap()" title="Question map">▦</button></div>${hint}<div class="row">${right}</div></div>
   </section></div>`;
   if(ex&&!S.done)tick();
@@ -354,7 +376,7 @@ document.addEventListener('keydown',e=>{
   const idx=cur(),q=Q(idx);
   if(e.key=='Enter'){e.preventDefault();if(S.mode=='practice')S.shown[idx]?next():confirmAns();else move(1);return}
   if(e.key=='ArrowRight'){move(1);return}if(e.key=='ArrowLeft'){move(-1);return}
-  const k=e.key.toUpperCase();if(!revealed(idx)&&q.t!='match'&&q.o.some(o=>o[0]==k))pick(k);
+  const k=e.key.toUpperCase(),hit=!revealed(idx)&&q.t!='match'&&optsOf(idx,q).find(o=>o[0]==k);if(hit)pick(hit[1]);
 });
 window.addEventListener('beforeunload',e=>{if(S&&S.mode=='exam'&&!S.done){e.preventDefault();e.returnValue=''}});
 $('#vit').checked=VI;tabs();home();
