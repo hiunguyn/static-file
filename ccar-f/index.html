@@ -34,9 +34,9 @@ button:disabled{opacity:.5;cursor:not-allowed}
 main{max-width:1440px;margin:0 auto;padding:20px 24px}
 .card{background:var(--card);border:1px solid var(--bd);border-radius:18px;box-shadow:var(--sh)}
 /* home */
-.hwrap{max-width:900px;margin:0 auto}
+.hwrap{max-width:1100px;margin:0 auto}
 .hcard{padding:22px 24px;margin-bottom:16px}
-.hero{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:700px){.hero{grid-template-columns:1fr}}
+.hero{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}@media(max-width:860px){.hero{grid-template-columns:1fr}}
 .hero .card{padding:22px;display:flex;flex-direction:column;gap:10px}.ico{font-size:30px}
 .domcard{margin-top:16px;margin-bottom:0}
 .doms{display:flex;flex-direction:column;gap:10px;margin-top:14px}
@@ -150,6 +150,26 @@ select{font:inherit;padding:8px 10px;border-radius:10px;border:1.5px solid var(-
   .mbar .big{padding:9px 16px;font-size:14px}
   .ib{width:38px;height:38px;font-size:16px}
 }
+/* search */
+.sbox{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.sbox input[type=search]{flex:1;min-width:220px;font:inherit;padding:10px 14px;border-radius:12px;border:1.5px solid var(--bd);outline:none}
+.sbox input[type=search]:focus{border-color:var(--pri);box-shadow:0 0 0 3px var(--prib)}
+.sinfo{margin:12px 0 4px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.sres{max-height:520px;overflow:auto;margin-top:6px}.sres.full{max-height:none}
+.si{padding:12px 14px;border:1px solid var(--bd);border-radius:12px;margin-bottom:8px;cursor:pointer;transition:all .15s}
+.si:hover{border-color:#9cc0fb;background:#f8fbff}
+.si .t{font-size:14.5px;overflow-wrap:anywhere}.si .s{font-size:13px;color:var(--mut);margin-top:4px}
+.si .tag{font-size:11.5px;font-weight:700;color:var(--pri);background:var(--prib);border-radius:99px;padding:1px 8px;margin-right:6px}
+.si .tag.w{color:var(--bad);background:var(--badb)}
+.seg{display:inline-flex;background:#f1f4f9;border-radius:12px;padding:4px;gap:4px;flex-wrap:wrap}
+.seg button{border:none;background:transparent;padding:7px 14px;border-radius:9px;font-size:13.5px;color:#4a5a73}
+.seg button.on{background:#fff;color:var(--pri);font-weight:700;box-shadow:0 1px 4px rgba(20,40,80,.12)}
+.si .ans{margin-top:6px;font-size:13.5px;color:var(--ok);font-weight:600;overflow-wrap:anywhere}
+.mans{display:flex;gap:8px;align-items:baseline;margin:3px 0}.mans .mv{flex:none;min-width:38px;padding:1px 6px;border-radius:6px;background:var(--okb);color:var(--ok);font-size:12px;text-align:center}.mans .mv.no{background:var(--badb);color:var(--bad)}.mans .mt{color:var(--tx);font-weight:400}.mans .mt b{font-weight:700}
+.ogrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px;margin-top:10px;align-items:center}
+.ogrid input{font:inherit;padding:8px 12px;border-radius:10px;border:1.5px solid var(--bd);outline:none}.ogrid input:focus{border-color:var(--pri)}
+.si .om{font-size:13.5px;margin-top:4px;color:#33425c;overflow-wrap:anywhere}
+mark{background:#fff1a8;color:inherit;border-radius:3px;padding:0 1px}
 </style></head><body>
 <div class="top"><div class="in"><span class="brand">🎓 Claude Cert Prep</span><div class="tabs" id="tabs"></div>
 <label class="vit"><input type="checkbox" id="vit" onchange="setVI(this.checked)"> Hiện tiếng Việt câu hỏi & đáp án</label></div></div>
@@ -200,15 +220,82 @@ let VI=store.get('show_vi')===true;
 function setVI(v){VI=v;store.set('show_vi',v);if(S)draw()}
 function prefetch(q){if(!q||!VI)return;[q.q,...q.o.map(o=>o[1])].forEach(t=>{if(!isVi(t)&&!TCACHE[t])tr(t).catch(()=>{})})}
 
+/* ---------- tra cứu từ khoá ---------- */
+let VIEW='home',SMODE=store.get('smode')||'q',KW={q:'',ini:{q:'',o:['','','','','']}},KWALL=false,SHOWANS=store.get('show_ans')!==false,kwT=null,LAST=[];
+const IDX={};
+const normCh=c=>{const n=c.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/đ/g,'d');return n.length==1?n:c.toLowerCase().slice(0,1)||c};
+const norm=t=>[...String(t==null?'':t)].map(normCh).join('');
+function inits(text){text=String(text||'');const ws=[],re=/[\p{L}\p{N}]+/gu;let m;while((m=re.exec(text)))ws.push([m.index,m.index+m[0].length]);
+  return{s:ws.map(w=>normCh(String.fromCodePoint(text.codePointAt(w[0])))).join(''),ws}}
+const normSp=t=>norm(t).replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+function ix(b,i){const k=b+'|'+i;if(IDX[k])return IDX[k];const q=DATA[b][i];
+  return IDX[k]={q:norm(q.q+' \n '+(TCACHE[q.q]||'')+' #'+q.id),qs:normSp(q.q),os:q.o.map(o=>normSp(o[1]))}}
+function hlFirst(text,n){text=String(text);const ws=inits(text).ws;if(!n||!ws.length)return esc(text);const e=ws[Math.min(n,ws.length)-1][1];return '<mark>'+esc(text.slice(0,e))+'</mark>'+esc(text.slice(e))}
+function parseKW(k){const t=[];k.replace(/"([^"]+)"|(\S+)/g,(m,a,b)=>{const x=norm((a||b).trim());if(x)t.push(x)});return t}
+function hl(text,terms){
+  text=String(text);const chars=[...text],n=chars.map(normCh).join(''),mk=new Array(chars.length).fill(0);
+  terms.forEach(t=>{let p=0;while((p=n.indexOf(t,p))>=0){for(let j=p;j<p+t.length;j++)mk[j]=1;p+=t.length}});
+  let h='',on=0;chars.forEach((c,j)=>{if(mk[j]&&!on){h+='<mark>';on=1}if(!mk[j]&&on){h+='</mark>';on=0}h+=esc(c)});return h+(on?'</mark>':'');
+}
+const lead=(t,n=10)=>{const w=String(t).split(/\s+/);return w.length>n?w.slice(0,n).join(' ')+' …':t};
+function ansHtml(q){if(q.t=='match')return q.o.map((o,i)=>`<div class="mans"><span class="mv ${q.a[i]=='NO'?'no':''}">${esc(q.a[i])}</span><span class="mt"><b>${o[0]}.</b> ${esc(lead(o[1]))}</span></div>`).join('');return q.o.filter(o=>q.a.includes(o[0])).map(o=>`${o[0]}. ${esc(o[1])}`).join('<br>')}
+function searchPage(mode){if(mode){SMODE=mode;store.set('smode',mode)}VIEW='search';S=null;stopTimer();
+  const ph=SMODE=='q'?'VD: resume session, MCP, "prompt caching"…':'Mấy chữ đầu của câu hỏi — VD: you are setting';
+  app.innerHTML=`<div class="hwrap"><div class="card hcard">
+  <div class="row sp"><h1 style="margin:0">🔍 Tra cứu · ${esc(NAMES[bank]||bank)}</h1><button class="x" onclick="home()">← Về trang chính</button></div>
+  <div class="row" style="margin-top:12px"><div class="seg"><button class="${SMODE=='q'?'on':''}" onclick="searchPage('q')">1. Theo câu hỏi</button><button class="${SMODE=='ini'?'on':''}" onclick="searchPage('ini')">2. Theo chữ đầu câu hỏi &amp; đáp án</button><button class="${SMODE=='all'?'on':''}" onclick="searchPage('all')">3. Xem tất cả Q &amp; đáp án</button></div></div>
+  <div class="sbox">${SMODE=='all'?'<span style="flex:1"></span>':`<input type="search" id="kw" placeholder="${esc(ph)}  (phím /)" value="${esc(SMODE=='q'?KW.q:KW.ini.q)}" oninput="doSearch()" autocomplete="off">`}
+  <label class="vit"><input type="checkbox" ${KWALL?'checked':''} onchange="KWALL=this.checked;doSearch(true)"> Tất cả bộ đề</label>
+  ${SMODE=='all'?'':`<label class="vit"><input type="checkbox" ${SHOWANS?'checked':''} onchange="SHOWANS=this.checked;store.set('show_ans',SHOWANS);doSearch(true)"> Hiện đáp án đúng</label>`}</div>
+  ${SMODE=='ini'?`<div class="ogrid">${KW.ini.o.map((v,j)=>`<input type="search" class="kwo" placeholder="Đáp án ${j+1}: mấy chữ đầu…" value="${esc(v)}" oninput="doSearch()" autocomplete="off">`).join('')}<button class="x" onclick="clearIni()">✕ Xoá hết</button></div>`:''}
+  <div class="mut" style="margin-top:6px">${SMODE=='all'?'Toàn bộ câu hỏi kèm đáp án đúng để lướt nhanh. Cần tìm trong trang thì dùng Ctrl/Cmd+F.':SMODE=='q'
+    ?'Tìm trong nội dung câu hỏi (và mã câu <b>#12</b>) · không phân biệt hoa thường/dấu · nhiều từ = phải chứa tất cả · "ngoặc kép" = cụm chính xác.'
+    :'Ô trên: gõ 3–4 chữ <b>đầu tiên của câu hỏi</b> (VD <b>you are setting</b>). Các ô dưới: gõ 3–4 chữ <b>đầu tiên của từng đáp án</b> (VD <b>replace system prompt</b>), không cần đúng thứ tự A/B/C/D. Ô nào để trống thì bỏ qua · không phân biệt hoa thường/dấu/dấu câu.'}</div>
+  <div id="sres"></div></div></div>`;
+  const el=$('#kw');if(el&&!narrow()){el.focus();el.setSelectionRange(el.value.length,el.value.length)}doSearch(true);
+}
+function doSearch(now){
+  clearTimeout(kwT);if(!now){kwT=setTimeout(()=>doSearch(true),150);return}
+  const inp=$('#kw'),box=$('#sres');if(!box||(!inp&&SMODE!='all'))return;LAST=[];
+  if(SMODE=='all'){const banks=KWALL?Object.keys(DATA):[bank],wr=store.get('wrong_'+bank)||[];
+    banks.forEach(b=>DATA[b].forEach((q,i)=>LAST.push({b,i})));
+    box.innerHTML=`<div class="sinfo"><b>${LAST.length} câu</b></div><div class="sres full">${LAST.map((h,k)=>{const q=DATA[h.b][h.i];
+      return`<div class="si" onclick="openHit(${k})"><div style="margin-bottom:4px">${KWALL?`<span class="tag">${h.b}</span>`:''}<span class="tag">#${esc(q.id)}</span>${h.b==bank&&wr.includes(h.i)?'<span class="tag w">từng sai</span>':''}</div><div class="t">${esc(q.q)}</div><div class="ans">✓ ${ansHtml(q)}</div></div>`}).join('')}</div>`;return}
+  if(SMODE=='q')KW.q=inp.value;else{KW.ini.q=inp.value;KW.ini.o=[...document.querySelectorAll('.kwo')].map(e=>e.value)}
+  const banks=KWALL?Object.keys(DATA):[bank];let terms=[],key='';
+  if(SMODE=='q'){terms=parseKW(inp.value);if(!terms.length){box.innerHTML='';return}
+    banks.forEach(b=>DATA[b].forEach((q,i)=>{if(terms.every(t=>ix(b,i).q.includes(t)))LAST.push({b,i})}));}
+  else{const qk=normSp(KW.ini.q),oks=KW.ini.o.map(normSp).filter(x=>x);key={qn:qk?qk.split(' ').length:0,oks};
+    if(!qk&&!oks.length){box.innerHTML='';return}
+    banks.forEach(b=>DATA[b].forEach((q,i)=>{const x=ix(b,i);if(qk&&!x.qs.startsWith(qk))return;
+      const hit=new Set();for(const k of oks){const j=x.os.findIndex((o,j)=>!hit.has(j)&&o.startsWith(k));if(j<0)return;hit.add(j)}
+      LAST.push({b,i,hit,on:oks.map(k=>k.split(' ').length)})}));}
+  const here=LAST.filter(x=>x.b==bank),wrong=store.get('wrong_'+bank)||[],MAX=100;
+  box.innerHTML=`<div class="sinfo"><b>${LAST.length} câu khớp</b>${LAST.length>MAX?`<span class="mut">(hiển thị ${MAX} câu đầu)</span>`:''}
+    ${here.length?`<button class="pri" onclick="practiceList()">Ôn ${here.length} câu này${KWALL&&here.length<LAST.length?' ('+bank+')':''}</button>`:''}</div>
+    <div class="sres full">${LAST.length?LAST.slice(0,MAX).map((h,k)=>{const q=DATA[h.b][h.i];let body='';
+      if(SMODE=='q')body=`<div class="t">${hl(q.q,terms)}</div>`;
+      else{const hit=[...h.hit],okeys=key.oks;body=`<div class="t">${hlFirst(q.q,key.qn)}</div>`+
+        (q.t=='match'||!SHOWANS?'':q.o.map((o,j)=>{if(!q.a.includes(o[0]))return'';const hi=hit.indexOf(j);
+          return`<div class="om" style="color:var(--ok);font-weight:600"><b>${esc(o[0])}.</b> ${hi>=0?hlFirst(o[1],okeys[hi].split(' ').length):esc(o[1])} ✓</div>`}).join(''));}
+      return`<div class="si" onclick="openHit(${k})"><div style="margin-bottom:4px">${KWALL?`<span class="tag">${h.b}</span>`:''}<span class="tag">#${esc(q.id)}</span>${h.b==bank&&wrong.includes(h.i)?'<span class="tag w">từng sai</span>':''}</div>${body}
+        ${SHOWANS&&(SMODE=='q'||q.t=='match')?`<div class="ans">✓ ${ansHtml(q)}</div>`:''}</div>`}).join('')
+      :'<div class="mut" style="padding:10px 0">Không tìm thấy câu nào. Thử từ khoá khác hoặc bật “Tất cả bộ đề”.</div>'}</div>`;
+}
+function clearIni(){KW.ini={q:'',o:['','','','','']};searchPage()}
+function practiceList(){const here=LAST.filter(x=>x.b==bank).map(x=>x.i);if(!here.length)return;S=newSess('practice',here);S.from='search';draw();scrollTo(0,0)}
+function openHit(k){const{b,i}=LAST[k];if(b!=bank){bank=b;tabs()}
+  const list=LAST.filter(x=>x.b==b).map(x=>x.i);S=newSess('practice',list);S.from='search';S.i=list.indexOf(i);draw();scrollTo(0,0)}
+
 /* ---------- điều hướng ---------- */
 function tabs(){$('#tabs').innerHTML=Object.keys(DATA).map(k=>`<button class="${k==bank?'on':''}" onclick="go('${k}')">${NAMES[k]||k}</button>`).join('')}
-function go(k){if(S&&S.mode=='exam'&&!S.done&&!confirm('Đang thi dở. Rời trang sẽ huỷ bài thi?'))return;bank=k;tabs();home()}
+function go(k){if(S&&S.mode=='exam'&&!S.done&&!confirm('Đang thi dở. Rời trang sẽ huỷ bài thi?'))return;bank=k;tabs();VIEW=='search'?searchPage():home()}
 function stopTimer(){clearInterval(timerId);timerId=null}
-function exitSess(){if(S&&S.mode=='exam'&&!S.done){if(!confirm('Thoát sẽ huỷ bài thi đang làm?'))return}else if(S&&S.mode=='practice'&&!confirm('Thoát phiên ôn tập?'))return;home()}
+function exitSess(){if(S&&S.mode=='exam'&&!S.done){if(!confirm('Thoát sẽ huỷ bài thi đang làm?'))return}else if(S&&S.mode=='practice'&&!confirm('Thoát phiên ôn tập?'))return;S&&S.from=='search'?searchPage():home()}
 
 let DOMS=[];
 function home(){
-  S=null;stopTimer();
+  S=null;stopTimer();VIEW='home';
   const qs=DATA[bank], wrong=store.get('wrong_'+bank)||[];
   const types={}, doms=[], domMap={};
   qs.forEach((q,i)=>{
@@ -235,7 +322,10 @@ function home(){
   ${wrong.length||newN?`<div class="row sp">${wrong.length?`<a href="#" class="mut" onclick="store.set('wrong_${bank}',[]);home();return false">Xoá danh sách câu sai</a>`:'<span></span>'}${newN?`<a href="new-questions.html" class="mut">Xem tổng hợp ${newN} câu mới ↗</a>`:''}</div>`:''}</div>
   <div class="card"><div class="ico">⏱️</div><h2>Thi thử ${EXAM_MIN} phút</h2><div class="mut">Câu ngẫu nhiên, đếm ngược, tự nộp khi hết giờ. Chấm điểm và xem lại từng câu sau khi nộp.</div>
   <div class="row" style="margin-top:auto">Số câu <input type="number" id="nq" min="1" max="${qs.length}" value="${Math.min(60,qs.length)}">
-  <button class="pri" onclick="startExam()">Bắt đầu thi</button></div></div></div>${domHtml}</div>`;
+  <button class="pri" onclick="startExam()">Bắt đầu thi</button></div></div>
+  <div class="card"><div class="ico">🔍</div><h2>Tra cứu từ khoá</h2><div class="mut">Tìm nhanh câu hỏi theo <b>nội dung câu hỏi</b> hoặc theo <b>mấy chữ đầu</b> của câu hỏi &amp; từng đáp án. Xem ngay đáp án đúng.</div>
+  <div class="row" style="margin-top:auto"><button class="pri" onclick="searchPage('q')">Theo câu hỏi</button><button onclick="searchPage('ini')">Theo chữ đầu Q &amp; đáp án</button><button onclick="searchPage('all')">Xem tất cả</button></div></div>
+  </div>${domHtml}</div>`;
 }
 
 /* ---------- chấm ---------- */
@@ -357,13 +447,13 @@ function next(){
   finishPractice();
 }
 function finishPractice(){
-  const dom=S.dom,onlyNew=S.kind=='new',t=S.order.filter(i=>S.shown[i]).length,ok=S.order.filter(i=>S.shown[i]&&correct(Q(i),S.resp[i])).length,p=t?Math.round(ok/t*100):0;S=null;
+  const dom=S.dom,onlyNew=S.kind=='new',fs=S.from=='search',t=S.order.filter(i=>S.shown[i]).length,ok=S.order.filter(i=>S.shown[i]&&correct(Q(i),S.resp[i])).length,p=t?Math.round(ok/t*100):0;S=null;
   const w=(store.get('wrong_'+bank)||[]).filter(i=>(!dom||Q(i).d===dom)&&(!onlyNew||isNew(bank,i))).length;
   const wArg=dom?`,DOMS[${DOMS.indexOf(dom)}],${onlyNew}`:(onlyNew?',null,true':''),sub=dom||(onlyNew?'11 câu mới bổ sung':'');
   app.innerHTML=`<div class="hwrap"><div class="card hcard" style="text-align:center"><div style="font-size:48px">${p>=72?'🏆':'💪'}</div><h1>Hoàn thành ôn tập</h1>
   ${sub?`<div class="mut" style="margin-bottom:6px">${esc(sub)}</div>`:''}
   <div class="score">${ok}/${t}</div><div class="mut">${p}% câu đúng</div><br>
-  <div class="row" style="justify-content:center"><button class="pri" onclick="startPractice('wrong'${wArg})" ${w?'':'disabled'}>Ôn lại câu sai (${w})</button>${onlyNew?`<button onclick="startPractice('new')">Làm lại 11 câu mới</button>`:''}<button onclick="home()">Về trang chính</button></div></div></div>`;
+  <div class="row" style="justify-content:center"><button class="pri" onclick="startPractice('wrong'${wArg})" ${w?'':'disabled'}>Ôn lại câu sai (${w})</button>${onlyNew?`<button onclick="startPractice('new')">Làm lại 11 câu mới</button>`:''}${fs?'<button onclick="searchPage()">← Về tra cứu</button>':''}<button onclick="home()">Về trang chính</button></div></div></div>`;
 }
 function tick(){if(!S||S.mode!='exam'||S.done)return;const el=$('#timer');const s=Math.max(0,Math.round((S.end-Date.now())/1000));
   if(el){el.textContent=`${String(s/3600|0).padStart(2,'0')}:${String((s%3600)/60|0).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;el.classList.toggle('low',s<600)}
@@ -376,6 +466,7 @@ function submitExam(auto){
   S.i=0;draw();scrollTo(0,0);
 }
 document.addEventListener('keydown',e=>{
+  if(e.key=='/'&&!S&&document.activeElement.tagName!='INPUT'){const el=$('#kw');if(el){e.preventDefault();el.focus()}return}
   if(!S||e.target.tagName=='SELECT'||e.target.tagName=='INPUT'||e.ctrlKey||e.metaKey||e.altKey)return;
   const idx=cur(),q=Q(idx);
   if(e.key=='Enter'){e.preventDefault();if(S.mode=='practice')S.shown[idx]?next():confirmAns();else move(1);return}
