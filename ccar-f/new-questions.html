@@ -18,6 +18,8 @@ body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.65 "Be Vietnam Pr
 .btn,a.btn{font:inherit;font-size:13.5px;font-weight:600;border:1px solid var(--bd);background:#fff;color:var(--tx);padding:7px 14px;border-radius:10px;cursor:pointer;text-decoration:none}
 .btn:hover{border-color:var(--pri);color:var(--pri)}
 .btn.on{background:var(--prib);color:var(--pri);border-color:#bcd3fb}
+.btn.pri{background:linear-gradient(135deg,#3b82f6,var(--pri));color:#fff;border-color:transparent}
+.btn.pri:hover{color:#fff;opacity:.95}
 main{max-width:980px;margin:0 auto;padding:20px}
 .intro{background:#fff;border:1px solid var(--bd);border-radius:16px;padding:18px 20px;margin-bottom:16px;box-shadow:var(--sh)}
 .intro h1{font-size:20px;margin:0 0 6px}
@@ -47,6 +49,7 @@ main{max-width:980px;margin:0 auto;padding:20px}
 <div class="top"><div class="in">
   <span class="brand">📘 CCAR-F · 11 câu hỏi bổ sung</span>
   <div class="nav">
+    <a class="btn pri" href="index.html?practice=new">🎯 Ôn tập 11 câu này</a>
     <button class="btn" id="tog" onclick="toggleAns()">👁 Ẩn đáp án &amp; giải thích</button>
     <a class="btn" href="index.html">← Quay lại làm bài</a>
   </div>

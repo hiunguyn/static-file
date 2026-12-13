@@ -224,13 +224,15 @@ function home(){
   <div class="mut" style="font-size:12.5px">${d.total} câu${d.wrong?` · <span style="color:var(--bad);font-weight:600">${d.wrong} câu đang sai</span>`:''}</div></div>
   <div class="dom-acts"><button class="pri" onclick="startPractice('all',DOMS[${k}])">Ôn ${d.total} câu</button>
   <button onclick="startPractice('wrong',DOMS[${k}])" ${d.wrong?'':'disabled'}>Ôn câu sai (${d.wrong})</button></div></div>`).join('')}</div></div>`:'';
+  const newN=qs.filter((_,i)=>isNew(bank,i)).length;
   app.innerHTML=`<div class="hwrap"><div class="card hcard"><h1>${FULL[bank]||bank}</h1>
   <span class="stat">${qs.length} câu</span><span class="stat">${types.single||0} chọn 1</span>${types.multi?`<span class="stat">${types.multi} chọn nhiều</span>`:''}${types.match?`<span class="stat">${types.match} ghép / Yes-No</span>`:''}<span class="stat" style="background:var(--badb);color:var(--bad)">${wrong.length} câu đang sai</span></div>
   <div class="hero">
   <div class="card"><div class="ico">📘</div><h2>Ôn tập xáo trộn</h2><div class="mut">Chọn đáp án → <b>Confirm</b> → xem đúng/sai và giải thích (kèm tiếng Việt) → sang câu tiếp.</div>
   <div class="row" style="margin-top:auto"><button class="pri" onclick="startPractice('all')">Ôn tất cả ${qs.length} câu</button>
+  ${newN?`<button onclick="startPractice('new')">Ôn ${newN} câu mới</button>`:''}
   <button onclick="startPractice('wrong')" ${wrong.length?'':'disabled'}>Ôn câu sai (${wrong.length})</button></div>
-  ${wrong.length?`<a href="#" class="mut" onclick="store.set('wrong_${bank}',[]);home();return false">Xoá danh sách câu sai</a>`:''}</div>
+  ${wrong.length||newN?`<div class="row sp">${wrong.length?`<a href="#" class="mut" onclick="store.set('wrong_${bank}',[]);home();return false">Xoá danh sách câu sai</a>`:'<span></span>'}${newN?`<a href="new-questions.html" class="mut">Xem tổng hợp ${newN} câu mới ↗</a>`:''}</div>`:''}</div>
   <div class="card"><div class="ico">⏱️</div><h2>Thi thử ${EXAM_MIN} phút</h2><div class="mut">Câu ngẫu nhiên, đếm ngược, tự nộp khi hết giờ. Chấm điểm và xem lại từng câu sau khi nộp.</div>
   <div class="row" style="margin-top:auto">Số câu <input type="number" id="nq" min="1" max="${qs.length}" value="${Math.min(60,qs.length)}">
   <button class="pri" onclick="startExam()">Bắt đầu thi</button></div></div></div>${domHtml}</div>`;
@@ -282,19 +284,21 @@ function renderQ(q,r,reveal,idx){
 }
 
 /* ---------- phiên làm bài (ôn tập & thi thử dùng chung giao diện) ---------- */
-function newSess(mode,order,dom=null){
+const isNew=(b,i)=>b=='CCAR-F'&&i>=162;
+function newSess(mode,order,dom=null,kind='all'){
   const omap=bank=='CCAR-F'?Object.fromEntries(order.map(idx=>{
     const o=DATA[bank][idx].o,sh=shuffle(o);
     return[idx,sh.map(([ok,t],p)=>[o[p][0],ok,t])];
   })):null;
-  return{mode,order,dom,omap,i:0,resp:{},shown:{},flag:{},done:false,ok:0,bad:0,nomap:narrow()};
+  return{mode,order,dom,kind,omap,i:0,resp:{},shown:{},flag:{},done:false,ok:0,bad:0,nomap:narrow()};
 }
-function startPractice(kind,dom=null){
+function startPractice(kind,dom=null,onlyNew=false){
   let qs=DATA[bank].map((q,i)=>i);
   if(dom)qs=qs.filter(i=>DATA[bank][i].d===dom);
+  if(kind=='new'||onlyNew)qs=qs.filter(i=>isNew(bank,i));
   if(kind=='wrong'){const w=store.get('wrong_'+bank)||[];qs=qs.filter(i=>w.includes(i))}
   if(!qs.length)return;
-  S=newSess('practice',shuffle(qs),dom);draw();
+  S=newSess('practice',shuffle(qs),dom,onlyNew?'new':kind);draw();
 }
 function startExam(){
   const n=Math.max(1,Math.min(DATA[bank].length,+$('#nq').value||60));
@@ -353,13 +357,13 @@ function next(){
   finishPractice();
 }
 function finishPractice(){
-  const dom=S.dom,t=S.order.filter(i=>S.shown[i]).length,ok=S.order.filter(i=>S.shown[i]&&correct(Q(i),S.resp[i])).length,p=t?Math.round(ok/t*100):0;S=null;
-  const w=(store.get('wrong_'+bank)||[]).filter(i=>!dom||Q(i).d===dom).length;
-  const wArg=dom?`,DOMS[${DOMS.indexOf(dom)}]`:'';
+  const dom=S.dom,onlyNew=S.kind=='new',t=S.order.filter(i=>S.shown[i]).length,ok=S.order.filter(i=>S.shown[i]&&correct(Q(i),S.resp[i])).length,p=t?Math.round(ok/t*100):0;S=null;
+  const w=(store.get('wrong_'+bank)||[]).filter(i=>(!dom||Q(i).d===dom)&&(!onlyNew||isNew(bank,i))).length;
+  const wArg=dom?`,DOMS[${DOMS.indexOf(dom)}],${onlyNew}`:(onlyNew?',null,true':''),sub=dom||(onlyNew?'11 câu mới bổ sung':'');
   app.innerHTML=`<div class="hwrap"><div class="card hcard" style="text-align:center"><div style="font-size:48px">${p>=72?'🏆':'💪'}</div><h1>Hoàn thành ôn tập</h1>
-  ${dom?`<div class="mut" style="margin-bottom:6px">${esc(dom)}</div>`:''}
+  ${sub?`<div class="mut" style="margin-bottom:6px">${esc(sub)}</div>`:''}
   <div class="score">${ok}/${t}</div><div class="mut">${p}% câu đúng</div><br>
-  <div class="row" style="justify-content:center"><button class="pri" onclick="startPractice('wrong'${wArg})" ${w?'':'disabled'}>Ôn lại câu sai (${w})</button><button onclick="home()">Về trang chính</button></div></div></div>`;
+  <div class="row" style="justify-content:center"><button class="pri" onclick="startPractice('wrong'${wArg})" ${w?'':'disabled'}>Ôn lại câu sai (${w})</button>${onlyNew?`<button onclick="startPractice('new')">Làm lại 11 câu mới</button>`:''}<button onclick="home()">Về trang chính</button></div></div></div>`;
 }
 function tick(){if(!S||S.mode!='exam'||S.done)return;const el=$('#timer');const s=Math.max(0,Math.round((S.end-Date.now())/1000));
   if(el){el.textContent=`${String(s/3600|0).padStart(2,'0')}:${String((s%3600)/60|0).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;el.classList.toggle('low',s<600)}
@@ -379,5 +383,5 @@ document.addEventListener('keydown',e=>{
   const k=e.key.toUpperCase(),hit=!revealed(idx)&&q.t!='match'&&optsOf(idx,q).find(o=>o[0]==k);if(hit)pick(hit[1]);
 });
 window.addEventListener('beforeunload',e=>{if(S&&S.mode=='exam'&&!S.done){e.preventDefault();e.returnValue=''}});
-$('#vit').checked=VI;tabs();home();
+$('#vit').checked=VI;tabs();if(new URLSearchParams(location.search).get('practice')=='new'&&DATA[bank].some((_,i)=>isNew(bank,i)))startPractice('new');else home();
 </script></body></html>
